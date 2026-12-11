@@ -12,18 +12,21 @@ Generate a song on your computer from a description and optional lyrics. The web
 
 ## Hardware
 
-Tested on an Apple M1 Max and a Windows RTX A4500. Linux, AMD, Intel and CPU-only configurations have not been tested with this launcher.
+Tested on an Apple M1 Max, a Windows RTX A4500 and a Linux Tesla T4 on Colab. AMD, Intel and CPU-only configurations have not been tested with this launcher.
 
 | Machine | What Install prepares |
 | --- | --- |
 | Apple silicon Mac | The official MLX runtime and its draft model |
 | Windows x64 with NVIDIA | CUDA with nano-vLLM INT4 when ACE recommends INT8 without staging or low-memory mode. Install adds about 2 GB for INT4. Manual settings, prepared drafters and other GPU tiers keep ACE's own selection. |
-| Linux x64 with NVIDIA | ACE's automatic CUDA configuration with vLLM |
+| Linux x64 with one Tesla T4 | In automatic mode with the installed INT8 model, nano-vLLM uses FP16 compute. The text encoders use FP32 to prevent overflow. |
+| Other Linux x64 systems with NVIDIA | ACE's automatic CUDA configuration with vLLM |
 | Windows or Linux x64 with AMD or Intel graphics detected by Pinokio | Upstream Vulkan workers and a locally converted 4-bit language model. If the driver cannot load Vulkan, Install selects CPU workers. |
 | Other Windows or Linux x64 systems | Upstream CPU workers and the same 4-bit model |
 | Linux ARM64 | Upstream CPU workers and a native service built from the matching release |
 
 The x64 C++ workers require AVX2, BMI2, FMA and F16C. Their Linux builds target Ubuntu 24.04 for Vulkan and 22.04 for CPU. For the C++ path, budget extra disk space for the original weights, converted weights and temporary conversion files. [Upstream backend requirements](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/main/acemusic/backend/README.md)
+
+On Colab, ACE Music 0.1.0 requests BF16 from vLLM, which the Tesla T4 cannot run. The launcher uses custom workers for this card without changing the installed package or weights. Leave launch settings on automatic. The first T4 warmup took about eight minutes in testing, including GPU kernel compilation.
 
 ## Generation speed
 

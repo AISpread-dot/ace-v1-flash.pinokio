@@ -7,9 +7,13 @@ module.exports = async (kernel) => {
   const cpp = fs.existsSync(marker) && fs.readFileSync(marker, "utf8") === "cpp"
   const windows = kernel.platform === "win32"
   const program = windows ? "bin\\acemusic.exe" : "./bin/acemusic"
-  const command = windows && !cpp
+  let command = windows && !cpp
     ? "powershell -NoProfile -ExecutionPolicy Bypass -File ../start-windows.ps1"
     : program + " serve" + (cpp ? " --backend cpp" : "")
+  if (!cpp && kernel.platform === "linux" && kernel.gpu === "nvidia" &&
+      kernel.gpus?.length === 1 && /^(?:tesla|nvidia) t4$/i.test(kernel.gpus[0].model)) {
+    command = "python ../start-t4.py"
+  }
   const python = kernel.platform === "win32" ? "app/env/Scripts/python.exe" : "app/env/bin/python"
   return {
     daemon: true,
