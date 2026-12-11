@@ -7,7 +7,7 @@ Generate a song on your computer from a description and optional lyrics. The web
 ## Make your first song
 
 1. Open this launcher in Pinokio and select **Install**. Allow about 13 GiB for the Apple silicon model download, plus space for Python and its packages. An interrupted model download resumes on the next install.
-2. Select **Start**. Pinokio opens the web UI when the service prints its local address. Wait for **Ready** while the models warm up.
+2. Select **Start**. Pinokio shows the terminal while the language and audio models warm up, then opens the web UI when ACE Music reports **Ready**.
 3. In **Compose**, describe the music. For example, try *Felt piano and brushed drums, slow waltz, instrumental*. Add lyrics if you want vocals. For the shortest time to a finished clip, turn off **Streaming** before selecting **Generate**. Leave it on to hear the first part sooner. The song appears in the library.
 
 ## Hardware

@@ -32,6 +32,20 @@ module.exports = async (kernel) => {
         }]
       }
     }, {
+      // The server starts listening before its language and audio models are ready.
+      method: "shell.run",
+      params: {
+        env: { ACE_STARTUP_URL: "{{input.event[1]}}" },
+        message: "node wait-ready.js",
+        on: [{
+          event: "/ACE Music startup failed/i",
+          break: true
+        }, {
+          event: "/(http:\\/\\/[0-9.:]+)/",
+          done: true
+        }]
+      }
+    }, {
       method: "local.set",
       params: { url: "{{input.event[1]}}" }
     }]
