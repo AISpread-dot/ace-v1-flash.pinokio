@@ -1,0 +1,47 @@
+const env = require("./runtime")
+
+module.exports = async (kernel) => {
+  const windows = kernel.platform === "win32"
+  const architectures = { darwin: ["arm64"], win32: ["x64"], linux: ["x64", "arm64"] }
+  if (!architectures[kernel.platform]?.includes(kernel.arch)) {
+    throw new Error("ACE Music requires Apple silicon, Windows x64, or Linux x64/ARM64.")
+  }
+  const nativeSetup = kernel.platform === "darwin" || (kernel.arch === "x64" && kernel.gpu === "nvidia")
+  const installer = windows ? "install.ps1" : "install.sh"
+  // ACE Music passes --managed-python to uv, which conflicts with Pinokio's Python preference.
+  const nativeInstall = windows
+    ? 'set "UV_PYTHON_PREFERENCE=" && powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Prefix bin && powershell -NoProfile -ExecutionPolicy Bypass -File ../start-windows.ps1 -Prepare'
+    : "env -u UV_PYTHON_PREFERENCE sh install.sh --prefix bin"
+
+  const run = [{
+    when: "{{exists('app/installed')}}",
+    method: "fs.rm",
+    params: { path: "app/installed" }
+  }]
+  if (nativeSetup) {
+    run.push({
+      when: `{{exists('app/${installer}')}}`,
+      method: "fs.rm",
+      params: { path: "app/" + installer }
+    }, {
+      method: "fs.download",
+      params: {
+        url: "https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest/download/" + installer,
+        path: "app/" + installer
+      }
+    })
+  }
+  const cppTarget = kernel.arch === "x64" && ["amd", "intel"].includes(kernel.gpu) ? "vulkan" : "cpu"
+  const setup = nativeSetup ? nativeInstall : "python ../setup-cpp.py " + cppTarget
+  const backend = nativeSetup ? "native" : "cpp"
+  run.push({
+    method: "shell.run",
+    params: {
+      path: "app",
+      env,
+      ...(nativeSetup ? {} : { venv: "env", venv_python: "3.13" }),
+      message: `${setup} && node -e "require('fs').writeFileSync('installed', '${backend}')"`
+    }
+  })
+  return { requires: { bundle: "ai" }, run }
+}

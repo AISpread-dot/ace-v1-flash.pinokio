@@ -1,0 +1,11 @@
+{
+  "title": "ACE Music V1 Flash",
+  "description": "Generate songs locally from a description and optional lyrics.",
+  "icon": "icon.jpg",
+  "platform": ["darwin", "win32", "linux"],
+  "arch": ["arm64", "x64"],
+  "links": [{
+    "title": "ACE Music",
+    "links": [{ "title": "Source and documentation", "value": "https://github.com/ACE-Music/ACE-Music-V1-Flash" }]
+  }]
+}
