@@ -43,7 +43,13 @@ Streaming on the M1 Max delivered first audio in 24.4 seconds but took 48.2 seco
 
 ## Updates and storage
 
-Stop the running service using Pinokio’s terminal controls to access **Update** and **Reset**. Update refreshes the launcher from its Git remote when configured and installs the latest ACE Music release. Reset removes the installed program, runtime and default model downloads. The default song library is in `data/acemusic/outputs`, with preferences in `data/config/acemusic`. Both survive Reset. The default model directory is `data/acemusic/models`.
+Stop the running service using Pinokio’s terminal controls to see these actions.
+
+- **Update Launcher** pulls the latest launcher files from Git. It leaves the app, Python environment and models alone.
+- **Update ACE Music** runs the upstream installer. It checks existing model files and downloads missing or changed weights. Large files can take time to verify before progress appears.
+- **Reset** removes the installed program, runtime and default model downloads. It preserves the default song library in `data/acemusic/outputs` and preferences in `data/config/acemusic`.
+
+If an older update stopped during model verification, the launcher can recognize an existing native installation in the default location. Try **Start**. If weights are missing, use **Install** or **Update ACE Music** to resume the download.
 
 ## HTTP API
 

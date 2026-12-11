@@ -3,7 +3,8 @@ const path = require("path")
 const env = require("./runtime")
 
 module.exports = async (kernel) => {
-  const cpp = fs.readFileSync(path.join(__dirname, "app", "installed"), "utf8") === "cpp"
+  const marker = path.join(__dirname, "app", "installed")
+  const cpp = fs.existsSync(marker) && fs.readFileSync(marker, "utf8") === "cpp"
   const windows = kernel.platform === "win32"
   const program = windows ? "bin\\acemusic.exe" : "./bin/acemusic"
   const command = windows && !cpp

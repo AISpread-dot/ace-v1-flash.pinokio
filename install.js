@@ -14,9 +14,11 @@ module.exports = async (kernel) => {
     : "env -u UV_PYTHON_PREFERENCE sh install.sh --prefix bin"
 
   const run = [{
-    when: "{{exists('app/installed')}}",
-    method: "fs.rm",
-    params: { path: "app/installed" }
+    // A running copy of the old update.js can still call Install after pulling this release.
+    when: "{{running('update.js')}}",
+    method: "log",
+    params: { raw: "Launcher updated. Use Update ACE Music to refresh the app and models." },
+    next: null
   }]
   if (nativeSetup) {
     run.push({
