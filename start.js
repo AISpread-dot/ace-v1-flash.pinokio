@@ -2,6 +2,26 @@ const fs = require("fs")
 const path = require("path")
 const { env, compatEnv, isT4, installedCpp } = require("./runtime")
 
+// ACE treats any ancestor containing an acemusic directory as a source checkout.
+function hasNameCollision(dir) {
+  const candidate = path.join(dir, "acemusic")
+  if (fs.existsSync(candidate) && fs.statSync(candidate, { throwIfNoEntry: false })?.isDirectory()) {
+    return !fs.existsSync(path.join(candidate, "engine.py"))
+  }
+  const parent = path.dirname(dir)
+  return parent !== dir && hasNameCollision(parent)
+}
+
+function hasCustomLibrary() {
+  try {
+    const settings = path.join(__dirname, "data/config/acemusic/settings.json")
+    return Boolean(JSON.parse(fs.readFileSync(settings, "utf8"))?.audio)
+  } catch {
+    // ACE uses the default library for missing or unreadable settings.
+    return false
+  }
+}
+
 module.exports = async (kernel) => {
   const cpp = installedCpp()
   const windows = kernel.platform === "win32"
@@ -31,6 +51,25 @@ module.exports = async (kernel) => {
     }]
   })
   const options = []
+  let nativeEnv = env
+  if (!cpp && hasNameCollision(path.join(__dirname, "app"))) {
+    // Ask the installed binary which runtime matches it, even after an update.
+    const when = "{{!envs.ACEMUSIC_PYTHON && (!args || args.compat !== 'cpp')}}"
+    options.push({
+      when,
+      method: "shell.run",
+      params: { path: "app", env, message: program + " setup --quiet --json > runtime/launcher-python.json" }
+    }, {
+      when,
+      method: "json.get",
+      params: { aceSetup: "app/runtime/launcher-python.json" }
+    })
+    nativeEnv = { ...env, ACEMUSIC_PYTHON: "{{envs.ACEMUSIC_PYTHON || local.aceSetup.python}}" }
+    // The same checkout heuristic redirects the default library to the ancestor.
+    if (command === program + " serve" && !hasCustomLibrary()) {
+      command += " --out ../data/acemusic/outputs"
+    }
+  }
   function option(mode, params) {
     options.push({
       when: `{{args && args.compat === '${mode}'}}`,
@@ -40,7 +79,7 @@ module.exports = async (kernel) => {
     })
   }
   if (windows && !cpp && kernel.gpu === "nvidia") {
-    option("low-memory", server("app", env, command + " -LowMemory"))
+    option("low-memory", server("app", nativeEnv, command + " -LowMemory"))
   }
   const fallback = kernel.vram > 0 && kernel.vram < 8 ? " --audio-device CPU" : " --staged"
   if (cpp) {
@@ -54,7 +93,7 @@ module.exports = async (kernel) => {
     daemon: true,
     run: [...options, {
       method: "shell.run",
-      params: server("app", cpp ? cppEnv(env, "app") : env, command)
+      params: server("app", cpp ? cppEnv(env, "app") : nativeEnv, command)
     }, {
       id: "ready",
       // The server starts listening before its language and audio models are ready.

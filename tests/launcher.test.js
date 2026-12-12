@@ -1,15 +1,16 @@
-// node --test. Set ACE_COMPARE_WITH=1d2443b to also replay the previous launcher.
+// Set ACE_COMPARE_WITH=57bcc5c to replay the previous launcher, or 1d2443b for pre-compatibility defaults.
 const { test, after } = require("node:test")
 const assert = require("node:assert/strict")
 const { execFileSync } = require("node:child_process")
+const { runInNewContext } = require("node:vm")
 const fs = require("node:fs")
 const os = require("node:os")
 const path = require("node:path")
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ace-launcher-"))
 after(() => fs.rmSync(tmp, { recursive: true, force: true }))
-function fixture(revision) {
-  const root = path.join(tmp, revision ? "before" : "after")
+function fixture(revision, folder = revision ? "before" : "after") {
+  const root = path.join(tmp, folder)
   fs.mkdirSync(path.join(root, "app"), { recursive: true })
   for (const file of ["install.js", "runtime.js", "start.js", "pinokio.js", "pinokio.json"]) {
     const body = revision ? execFileSync("git", ["show", revision + ":" + file], { cwd: path.join(__dirname, "..") })
@@ -32,6 +33,8 @@ function fixture(revision) {
 const current = fixture()
 const compare = process.env.ACE_COMPARE_WITH
 const before = compare && fixture(compare)
+const defaultsOnly = before && !require(path.join(before.root, "runtime.js")).compatibility
+const comparableMenu = menu => defaultsOnly ? menu.filter(item => !item.params?.compat) : menu
 const nvidia = (platform, model, gpu_target, vram) => ({
   platform, arch: "x64", gpu: "nvidia", gpus: [{ model }], gpu_target, vram
 })
@@ -81,7 +84,7 @@ test("fresh, interrupted and recovered installs preserve the original menu actio
     assert.deepEqual(menu.filter(item => item.default).map(item => item.text),
       [paths === recovered ? "Start" : "Install"])
     assert.ok(menu.some(item => item.href === "install.js" && item.params?.compat === "cpp" && item.confirm))
-    if (before) assert.deepEqual(menu.filter(item => !item.params?.compat), await before.menu(kernel, state))
+    if (before) assert.deepEqual(comparableMenu(menu), await before.menu(kernel, state))
   }
 })
 
@@ -113,11 +116,11 @@ for (const [kernel, standard, alternative] of cases) {
     assert.equal(normal[2].params.url, "{{input.event[1]}}")
     if (before) {
       before.mark(kernel, marker)
-      assert.deepEqual(defaults(setup), await before.install(kernel))
+      assert.deepEqual(defaultsOnly ? defaults(setup) : setup, await before.install(kernel))
       const expected = JSON.stringify(await before.start(kernel)).replaceAll(
         JSON.stringify(before.root).slice(1,-1), JSON.stringify(current.root).slice(1,-1))
-      assert.deepEqual(defaults(start), JSON.parse(expected))
-      assert.deepEqual(menu.filter(item => !item.params?.compat), await before.menu(kernel))
+      assert.deepEqual(defaultsOnly ? defaults(start) : start, JSON.parse(expected))
+      assert.deepEqual(comparableMenu(menu), await before.menu(kernel))
     }
     const low = menu.some(item => item.params?.compat === "low-memory")
     assert.equal(low, kernel.platform === "win32" && !alternative && kernel.vram === 8)
@@ -158,4 +161,58 @@ test("side-by-side install leaves the original Start selected", async () => {
   const standalone = await current.menu(kernel, { exists: name => name.startsWith("app/compat") })
   assert.deepEqual(standalone.filter(item => item.default).map(item => item.params.compat), ["cpp"])
   assert.ok(standalone.some(item => item.text === "Install" && !item.default))
+})
+
+test("an unrelated sibling acemusic directory selects the installed runtime only while present", async () => {
+  const app = fixture(null, "collision/ace")
+  const kernel = { platform: "darwin", arch: "arm64", gpu: "apple" }
+  app.mark(kernel, "native")
+  const original = await app.start(kernel)
+  const sibling = path.join(app.root, "../acemusic")
+  fs.mkdirSync(sibling)
+  const [setup, read, serve, ready, publish] = (await app.start(kernel)).run
+  assert.equal(setup.params.message, "./bin/acemusic setup --quiet --json > runtime/launcher-python.json")
+  assert.equal(setup.params.env.ACEMUSIC_RUNTIME_DIR, original.run[0].params.env.ACEMUSIC_RUNTIME_DIR)
+  assert.equal(read.when, setup.when)
+  assert.equal(read.method, "json.get")
+  assert.equal(read.params.aceSetup, "app/runtime/launcher-python.json")
+  const evaluate = (template, envs = {}, args = {}, local = {}) =>
+    runInNewContext(template.slice(2, -2), { envs, args, local })
+  const custom = { ACEMUSIC_PYTHON: "/my python/bin/python" }
+  const python = serve.params.env.ACEMUSIC_PYTHON
+  assert.equal(evaluate(setup.when), true)
+  assert.equal(evaluate(setup.when, custom), false)
+  assert.equal(evaluate(setup.when, {}, { compat: "cpp" }), false)
+  assert.equal(evaluate(python, custom), custom.ACEMUSIC_PYTHON)
+  assert.equal(evaluate(python, {}, {}, { aceSetup: { python: "/installed/python" } }), "/installed/python")
+  assert.equal(serve.params.message, "./bin/acemusic serve --out ../data/acemusic/outputs")
+  assert.deepEqual([ready, publish], original.run.slice(1))
+  const settings = path.join(app.root, "data/config/acemusic/settings.json")
+  fs.mkdirSync(path.dirname(settings), { recursive: true })
+  fs.writeFileSync(settings, JSON.stringify({ audio: "my library" }))
+  assert.equal((await app.start(kernel)).run[2].params.message, "./bin/acemusic serve")
+  fs.writeFileSync(settings, "{")
+  assert.equal((await app.start(kernel)).run[2].params.message, serve.params.message)
+  fs.rmdirSync(sibling)
+  assert.deepEqual(await app.start(kernel), original)
+  const source = path.join(app.root, "app/acemusic")
+  fs.mkdirSync(source)
+  fs.writeFileSync(path.join(source, "engine.py"), "")
+  assert.deepEqual(await app.start(kernel), original)
+})
+
+test("a launcher named acemusic keeps the Windows, T4 and C++ launch commands", async () => {
+  const app = fixture(null, "named/acemusic")
+  const windows = nvidia("win32", "RTX 4060", "sm_89", 8)
+  app.mark(windows, "native")
+  const win = await app.start(windows)
+  assert.match(win.run[0].params.message, /^bin\\acemusic\.exe setup /)
+  assert.match(option(win, "low-memory").params.message, /start-windows.ps1 -LowMemory$/)
+  assert.equal(option(win, "low-memory").params.env.ACEMUSIC_PYTHON, win.run[3].params.env.ACEMUSIC_PYTHON)
+  const t4 = await app.start(nvidia("linux", "Tesla T4", "sm_75", 16))
+  assert.equal(t4.run[2].params.message, "python ../start-t4.py")
+  app.mark(windows, "cpp")
+  const cpp = await app.start(windows)
+  assert.ok(cpp.run.every(step => step.method !== "json.get" && !step.params.message?.includes(" setup ")))
+  assert.equal(defaults(cpp).run[0].params.env.ACEMUSIC_PYTHON, path.join(app.root, "app/env/Scripts/python.exe"))
 })
