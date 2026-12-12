@@ -8,10 +8,11 @@ module.exports = async (kernel) => {
   }
   const nativeSetup = kernel.platform === "darwin" || (kernel.arch === "x64" && kernel.gpu === "nvidia")
   const installer = windows ? "install.ps1" : "install.sh"
+  const releaseBaseUrl = "https://github.com/AISpread-dot/ACE-Music-V1-Flash/releases/latest/download"
   // ACE Music passes --managed-python to uv, which conflicts with Pinokio's Python preference.
   const nativeInstall = windows
-    ? 'set "UV_PYTHON_PREFERENCE=" && powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Prefix bin && powershell -NoProfile -ExecutionPolicy Bypass -File ../start-windows.ps1 -Prepare'
-    : "env -u UV_PYTHON_PREFERENCE sh install.sh --prefix bin"
+    ? `set "UV_PYTHON_PREFERENCE=" && set "ACEMUSIC_RELEASE_BASE_URL=${releaseBaseUrl}" && powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Prefix bin && powershell -NoProfile -ExecutionPolicy Bypass -File ../start-windows.ps1 -Prepare`
+    : `env -u UV_PYTHON_PREFERENCE ACEMUSIC_RELEASE_BASE_URL=${releaseBaseUrl} sh install.sh --prefix bin`
 
   const run = [{
     // A running copy of the old update.js can still call Install after pulling this release.
@@ -43,7 +44,7 @@ module.exports = async (kernel) => {
     }, {
       method: "fs.download",
       params: {
-        url: "https://github.com/ACE-Music/ACE-Music-V1-Flash/releases/latest/download/" + installer,
+        url: `${releaseBaseUrl}/${installer}`,
         path: "app/" + installer
       }
     })
