@@ -54,6 +54,18 @@ Stop the running service using Pinokio’s terminal controls to see these action
 
 If an older update stopped during model verification, the launcher can recognize an existing native installation in the default location. Try **Start**. If weights are missing, use **Install** or **Update ACE Music** to resume the download.
 
+### Optional compatibility modes
+
+If **Start** already works, keep using it. **Update Launcher** adds the following choices on supported machines without switching backends or replacing your installation. Stop the service before choosing another mode.
+
+- **GTX 1070 or RTX 2080 Ti with CUDA or vLLM errors** — Choose **Install Vulkan compatibility mode**, then **Start C++ compatibility mode**. This bypasses CUDA and vLLM. The installer tries CPU workers if the Vulkan probe fails.
+- **Radeon with 4 GB or another supported card below 8 GB** — If you already have C++ workers, try **Start with CPU audio**. For an incomplete installation or a Vulkan failure, choose **Install CPU compatibility mode**, then **Start C++ compatibility mode**. CPU generation can be slow. If setup stops after creating the Python environment, check the last stage and error in `logs/api/install.js/latest`.
+- **Windows NVIDIA with 8 GB and CUDA memory errors** — Choose **Start in 8 GB mode**. For ACE's automatic, unstaged 8 GB low-memory plan, this unloads the language model before audio and raises the default audio limit to 6.5 GiB. Manual settings, custom drafters and explicit memory limits take precedence.
+
+**Start staged** on existing C++ installations and the Vulkan compatibility mode also run language and audio sequentially. This can delay playback and limits generation to one song at a time.
+
+Installing a compatibility mode creates a separate program, Python environment, settings and model directory under `app/compat`. It copies available full-precision weights, downloads missing files and needs extra space for GGUF conversion. Both installations use the default song library in `data/acemusic/outputs`. **Reset** also removes `app/compat`, including its settings.
+
 ## HTTP API
 
 Start ACE Music and wait for **Ready**. Copy the URL from **Open Web UI**, or set it in your terminal from Pinokio. These examples use the current port.

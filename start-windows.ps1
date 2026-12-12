@@ -1,4 +1,4 @@
-param([switch]$Prepare)
+param([switch]$Prepare, [switch]$LowMemory)
 
 $ErrorActionPreference = 'Stop'
 $ace = Join-Path $PSScriptRoot 'app\bin\acemusic.exe'
@@ -23,9 +23,8 @@ if (!$Prepare -and $policy -ne 1) {
 if ($env:VCINSTALLDIR -and !$env:VCToolsVersion) {
     Remove-Item Env:VCINSTALLDIR
 }
-# An explicit backend bypasses ACE's memory tuning and optional drafter.
-# Only override the automatic configuration for the tested CUDA tier.
-function Get-FastModelRoot {
+# Keep manual settings and custom drafters in control of the launch.
+function Get-AutoLaunch {
     $settingsFile = Join-Path $env:XDG_CONFIG_HOME 'acemusic\settings.json'
     if (!(Test-Path -LiteralPath $settingsFile) -or $env:ACEMUSIC_AUTO_CONFIG -eq '0' -or
         $env:ACEMUSIC_LOW_VRAM -eq '1') { return }
@@ -33,12 +32,18 @@ function Get-FastModelRoot {
     if (!$settings.models -or $settings.music_drafter_target -or
         $settings.launch.mode -in @('manual', 'off')) { return }
     $plan = (& $ace hardware --json | ConvertFrom-Json).recommended
+    if ($LowMemory -and !$Prepare -and !$env:ACEMUSIC_LOW_VRAM -and
+        $plan.runtime -eq 'vllm' -and $plan.tier -eq '8 GB' -and
+        $plan.low_vram -eq $true -and $plan.staged -eq $false) {
+        return @{ Staged = $true }
+    }
     if ($plan.runtime -eq 'vllm' -and $plan.precision -eq 'int8' -and
         $plan.low_vram -eq $false -and $plan.staged -eq $false) {
-        return $settings.models
+        return @{ Models = $settings.models }
     }
 }
-$models = Get-FastModelRoot
+$launch = Get-AutoLaunch
+$models = $launch.Models
 if ($Prepare) {
     if ($models) {
         & $ace download --precision int4
@@ -59,7 +64,15 @@ if ($models) {
         }
     }
 }
-if ($target) {
+if ($launch.Staged) {
+    # With the LM unloaded, audio can use more than the concurrent plan's 3.5 GiB.
+    if (!$env:ACEMUSIC_AUDIO_VRAM_GIB) { $env:ACEMUSIC_AUDIO_VRAM_GIB = '6.5' }
+    if (!$env:PYTORCH_ALLOC_CONF -and !$env:PYTORCH_CUDA_ALLOC_CONF) {
+        $env:PYTORCH_CUDA_ALLOC_CONF = 'expandable_segments:True'
+    }
+    Write-Host '8 GB GPU: unloading the language model before rendering audio.'
+    & $ace serve --staged
+} elseif ($target) {
     & $ace serve --backend pytorch --lm-backend nanovllm --target $target
 } else {
     & $ace serve

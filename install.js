@@ -1,4 +1,4 @@
-const env = require("./runtime")
+const { env, compatEnv, compatibility } = require("./runtime")
 
 module.exports = async (kernel) => {
   const windows = kernel.platform === "win32"
@@ -20,6 +20,21 @@ module.exports = async (kernel) => {
     params: { raw: "Launcher updated. Use Update ACE Music to refresh the app and models." },
     next: null
   }]
+  const device = compatibility(kernel)
+  if (device) {
+    run.push({
+      when: "{{args && args.compat === 'cpp'}}",
+      method: "shell.run",
+      params: {
+        path: "app/compat",
+        env: compatEnv,
+        venv: "env",
+        venv_python: "3.13",
+        message: `python ../../setup-cpp.py ${device} --compat && node -e "require('fs').writeFileSync('installed', 'cpp')"`
+      },
+      next: null
+    })
+  }
   if (nativeSetup) {
     run.push({
       when: `{{exists('app/${installer}')}}`,
