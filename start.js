@@ -22,6 +22,15 @@ function hasCustomLibrary() {
   }
 }
 
+// FlashInfer links its JIT kernels with -L$CUDA_HOME/lib64/stubs, but Pinokio's
+// conda CUDA keeps the libcuda.so stub in lib/stubs, so linking fails with -lcuda.
+function cudaStubs(kernel) {
+  if (kernel.platform !== "linux" || kernel.gpu !== "nvidia" || !kernel.bin?.path) return {}
+  const stubs = kernel.bin.path("miniforge/lib/stubs")
+  if (!fs.existsSync(path.join(stubs, "libcuda.so"))) return {}
+  return { FLASHINFER_EXTRA_LDFLAGS: "'-L" + stubs.replace(/'/g, "'\\''") + "'" }
+}
+
 module.exports = async (kernel) => {
   const cpp = installedCpp()
   const windows = kernel.platform === "win32"
@@ -70,6 +79,7 @@ module.exports = async (kernel) => {
       command += " --out ../data/acemusic/outputs"
     }
   }
+  if (!cpp) nativeEnv = { ...nativeEnv, ...cudaStubs(kernel) }
   function option(mode, params) {
     options.push({
       when: `{{args && args.compat === '${mode}'}}`,
