@@ -216,3 +216,21 @@ test("a launcher named acemusic keeps the Windows, T4 and C++ launch commands", 
   assert.ok(cpp.run.every(step => step.method !== "json.get" && !step.params.message?.includes(" setup ")))
   assert.equal(defaults(cpp).run[0].params.env.ACEMUSIC_PYTHON, path.join(app.root, "app/env/Scripts/python.exe"))
 })
+
+test("Linux NVIDIA starts link FlashInfer against Pinokio's CUDA driver stub", async () => {
+  const bin = path.join(tmp, "pinokio's bin")
+  const stubs = path.join(bin, "miniforge/lib/stubs")
+  const withBin = kernel => ({ ...kernel, bin: { path: name => path.join(bin, name) } })
+  const linux = withBin(nvidia("linux", "RTX 5090", "sm_120", 32))
+  const flags = script => defaults(script).run[0].params.env.FLASHINFER_EXTRA_LDFLAGS
+  current.mark(linux, "native")
+  assert.equal(flags(await current.start(linux)), undefined)
+  fs.mkdirSync(stubs, { recursive: true })
+  fs.writeFileSync(path.join(stubs, "libcuda.so"), "")
+  assert.equal(flags(await current.start(linux)), "'-L" + stubs.replace("'", "'\\''") + "'")
+  const windows = withBin(nvidia("win32", "RTX 5090", "sm_120", 32))
+  current.mark(windows, "native")
+  assert.equal(flags(await current.start(windows)), undefined)
+  current.mark(linux, "cpp")
+  assert.equal(flags(await current.start(linux)), undefined)
+})
