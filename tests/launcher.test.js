@@ -234,3 +234,12 @@ test("Linux NVIDIA starts link FlashInfer against Pinokio's CUDA driver stub", a
   current.mark(linux, "cpp")
   assert.equal(flags(await current.start(linux)), undefined)
 })
+
+test("missing kernel.gpu does not downgrade an NVIDIA/native install to CPU cpp", async () => {
+  const app = fixture(null, "nvidia-fallback")
+  const byModel = await app.install({ platform: "win32", arch: "x64", gpus: [{ model: "NVIDIA GeForce RTX 5070 Ti" }] })
+  assert.ok(byModel.run.at(-1).params.message.includes("install.ps1"))
+  app.mark({ platform: "linux" }, "native")
+  const preserved = await app.install({ platform: "linux", arch: "x64" })
+  assert.ok(preserved.run.at(-1).params.message.includes("install.sh"))
+})

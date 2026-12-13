@@ -1,12 +1,33 @@
+const fs = require("fs")
+const path = require("path")
+const { execFileSync } = require("child_process")
 const { env, compatEnv, compatibility } = require("./runtime")
+
+function hasNvidiaGpu(kernel) {
+  if (kernel.gpu === "nvidia") return true
+  if (kernel.gpus?.some(g => /nvidia|geforce|rtx|gtx|quadro|tesla/i.test(`${g.model || ""} ${g.name || ""}`))) return true
+  if (/nvidia|geforce|rtx|gtx/i.test(kernel.gpu_model || "")) return true
+  if (["amd", "intel", "none"].includes(kernel.gpu)) return false
+  try {
+    if (fs.readFileSync(path.join(__dirname, "app", "installed"), "utf8").trim() === "native") return true
+  } catch {}
+  if (process.platform === "win32" && kernel.platform === "win32") {
+    try {
+      execFileSync("nvidia-smi", ["-L"], { stdio: "ignore", timeout: 3000 })
+      return true
+    } catch {}
+  }
+  return false
+}
 
 module.exports = async (kernel) => {
   const windows = kernel.platform === "win32"
-  const architectures = { darwin: ["arm64"], win32: ["x64"], linux: ["x64", "arm64"] }
+  const x64 = ["x64", "x86_64", "amd64"].includes(kernel.arch)
+  const architectures = { darwin: ["arm64"], win32: ["x64", "x86_64", "amd64"], linux: ["x64", "x86_64", "amd64", "arm64"] }
   if (!architectures[kernel.platform]?.includes(kernel.arch)) {
     throw new Error("ACE Music requires Apple silicon, Windows x64, or Linux x64/ARM64.")
   }
-  const nativeSetup = kernel.platform === "darwin" || (kernel.arch === "x64" && kernel.gpu === "nvidia")
+  const nativeSetup = kernel.platform === "darwin" || (x64 && hasNvidiaGpu(kernel))
   const installer = windows ? "install.ps1" : "install.sh"
   const releaseBaseUrl = "https://github.com/AISpread-dot/ACE-Music-V1-Flash/releases/latest/download"
   // ACE Music passes --managed-python to uv, which conflicts with Pinokio's Python preference.
